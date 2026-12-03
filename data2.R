@@ -80,9 +80,12 @@ data2UI <- function(id) {
         d2_panel("2개 연도 이상 선택된 식품",d2_table(ns("stable_table"))),
         d2_panel("식품군별 연도 반복 회귀",d2_plot(ns("group_fit"),"730px"),note="모든 식품군과 성별·나이를 함께 포함한 비가중 OLS의 탐색적 95% 신뢰구간. 복합표본·다중비교 보정 없음.")),
       tabPanel("7. 결론",value="conclusion",
-        d2_why("WHO 관점에서 무엇을 배울 수 있는가?","예측 정확도 경쟁보다 AI 미달 집단의 특성, 재현되는 신호, 재현되지 않는 결과를 함께 전달합니다."),
-        d2_panel("분석 결과의 종합",uiOutput(ns("conclusion"))),
-        d2_panel("공중보건 관점의 시사점",p("연령대별 수분 섭취 안내의 우선순위를 검토하고, 식사 특성과 물 섭취가 함께 나타나는 집단을 추가 연구 대상으로 고려할 수 있습니다."),p("음료와 물의 관계는 대체 효과의 가능성을 탐색할 수 있으나, 음료도 수분 섭취에 기여하며 질환별 수분 제한이 있을 수 있습니다.")),
+        d2_why("이 분석에서 확인한 세 가지 결론","수분 충분섭취량 기준 미달은 고령층에서 더 흔합니다. 식사 정보만으로 물 섭취량을 예측하기는 어렵지만, 일부 식품군에서는 같은 방향의 관계가 반복됩니다."),
+        uiOutput(ns("conclusion")),
+        d2_panel("제언",tags$ol(
+          tags$li(strong("후기 노인에게 우선 안내: "),"75세 이상, 특히 80세 이상을 수분 섭취 현황 확인과 안내의 우선 대상으로 제안합니다. 이는 이 자료에서 기준 미달 비율이 높은 집단에 근거한 제안입니다."),
+          tags$li(strong("식사 메뉴보다 실제 물 섭취 습관을 직접 확인: "),"식품 섭취 종류가 적은 사람에게도 식사와 함께 물 섭취량을 묻습니다. 반찬 수를 늘리면 물 섭취가 늘어난다는 효과는 이번 분석으로 확인되지 않았습니다."),
+          tags$li(strong("물과 음료를 구분해 확인: "),"커피 등 음료와 물을 각각 얼마나 마시는지 기록하고 안내합니다. 음료도 수분에 기여하므로, 음료를 통한 수분을 무시하거나 이번 결과를 대체 효과의 증거로 사용하지 않습니다."))),
         d2_panel("한계 및 해석 범위",tags$ul(tags$li("횡단면 자료이므로 인과관계는 판단할 수 없습니다."),tags$li("24RC 하루 기록과 자기보고 물은 장기적인 평소 섭취를 완전히 반영하지 않습니다."),tags$li("물과 겹칠 수 있는 차류를 보수적으로 제외했으며, 조리수도 미포함이므로 총수분은 과소 추정될 수 있습니다."),tags$li("AI 미달은 실제 부족·탈수 유병률이 아닙니다."),tags$li("고차원 모델은 비가중 탐색 분석이며 CV 튜닝과 평가가 분리되지 않았습니다."),tags$li("희귀 식품, 재료·음식 중복 표현, 복합표본 및 미측정 교란변수에 유의해야 합니다.")),p(class="help-block","자료: 국민건강영양조사 KNHANES 2022–2024, 65세 이상. KDRIs 기준은 팀 분석 문서의 설정을 사용.")))
     )
   )
@@ -127,7 +130,72 @@ data2Server <- function(id,cache) {
            d=paste0("3개년 방향 일치 및 2개년 이상 명목 p<0.05인 식품군: 양(+) ",if(nzchar(pos)) pos else "없음"," / 음(−) ",if(nzchar(neg)) neg else "없음","."))
     })
     output$summary <- renderUI({i<-insights();tags$ul(tags$li(i$a),tags$li(i$b),tags$li(i$c))})
-    output$conclusion <- renderUI({i<-insights();tagList(p(strong("01 · 인구학적 특성"),br(),i$a),p(strong("02 · 식이 정보의 설명력"),br(),i$b," ",i$c),p(strong("03 · 반복되는 식품군 신호"),br(),i$d))})
+    output$conclusion <- renderUI({
+      c <- available(); i <- insights()
+      years <- sort(c$years); latest <- as.character(max(years))
+      age <- c$eda$age5 |> filter(period=="All")
+      youngest <- age |> filter(age_band=="65–69") |> select(sex_lab,younger_mean=mean_total,younger_low=low_rate)
+      oldest <- age |> filter(age_band=="80+") |> left_join(youngest,by="sex_lab")
+      age_rates <- paste(vapply(c("남성","여성"),function(sex) {
+        d <- age |> filter(as.character(sex_lab)==sex) |> arrange(match(as.character(age_band),D2_AGE))
+        paste0(sex," ",paste(d2_pct(d$low_rate),collapse=" → "))
+      },character(1)),collapse=" / ")
+      age_gap <- paste(paste0(oldest$sex_lab," ",d2_num(oldest$younger_mean-oldest$mean_total)," mL"),collapse=" / ")
+      demo <- c$annual[[latest]]$demo_coef
+      pcr <- c$cv_all |> filter(model=="PCR") |> arrange(year)
+      pcr_results <- paste(paste0(pcr$year,"년 ",sprintf("%+.1f%%",100*pcr$improve)),collapse=", ")
+      demographic_wins <- c$cv_all |> filter(model!="Null") |> group_by(year) |>
+        summarise(demo_mse=mse[model=="Demographics"],best_diet_mse=min(mse[model!="Demographics"]),.groups="drop") |>
+        filter(demo_mse<best_diet_mse) |>
+        pull(year)
+      baseline_note <- if(length(demographic_wins))
+        paste0(paste(demographic_wins,collapse="·"),"년에는 성별·나이만 사용한 기준선의 오차가 모든 식이 모델보다 작았습니다. 이는 식이 정보의 예측 이점이 제한적이라는 뜻이며, 요인의 인과적 영향력 순위는 아닙니다.") else
+        "모델별 예측 오차 비교는 요인의 인과적 영향력 순위를 뜻하지 않습니다."
+      conservative <- c$selection_all |> filter(rule=="lambda.1se")
+      conservative_note <- if(nrow(conservative)>0 && all(conservative$n==0))
+        "보수적인 1-SE 기준에서는 모든 연도의 LASSO·Elastic net이 식품을 하나도 선택하지 않았습니다." else
+        "선택 식품 수는 규제 강도에 따라 달라지므로 최소 오차 기준과 1-SE 기준을 함께 확인해야 합니다."
+      groups <- c$group_fit |> group_by(name) |>
+        summarise(n_years=n_distinct(year),positive=all(is.finite(estimate) & estimate>0),
+          sig_years=paste(year[is.finite(p_value) & p_value<.05],collapse="·"),sig=sum(p_value<.05,na.rm=TRUE),.groups="drop") |>
+        filter(n_years==length(years),positive,sig>=2)
+      positive_note <- if(nrow(groups)) paste0(
+        paste(groups$name,collapse="·"),
+        "는 섭취량이 많을수록 물 섭취량도 많은 방향의 관계가 3개년 모두 나타났습니다(성별·나이와 다른 식품군 보정). 명목 p<0.05인 연도는 ",
+        paste(paste0(groups$name," ",groups$sig_years,"년"),collapse=", "),
+        "입니다. 다중비교를 보정하지 않은 탐색적 결과입니다.") else
+        "3개년 모두 양의 방향이고 2개년 이상 명목 p<0.05인 식품군은 없었습니다."
+      stable <- c$stability |> filter(n_years>=2,same_sign)
+      stable_note <- paste0("개별 식품에서는 ",paste(paste0(stable$name," (",stable$n_years,"개년, ",
+        ifelse(stable$mean_coef>0,"+","−"),")"),collapse=", "),
+        "가 반복 선택됐습니다. 식품군 회귀와 개별 식품 LASSO는 서로 다른 분석입니다.")
+      beverage <- c$group_fit |> filter(name=="음료류") |> arrange(year)
+      beverage_note <- if(nrow(beverage)==length(years) && all(beverage$estimate<0)) paste0(
+        "음료류는 3개년 모두 음의 방향이지만, 명목 p<0.05인 연도는 ",
+        if(any(beverage$p_value<.05)) paste0(paste(beverage$year[beverage$p_value<.05],collapse="·"),"년") else "없음",
+        "입니다. 물과 음료의 대체 가능성을 탐색할 단서이며, 실제 대체 효과가 확인된 것은 아닙니다.") else
+        "음료류의 관련 방향과 불확실성은 연도별 결과에서 함께 확인해야 합니다."
+      pc2 <- c$annual[[latest]]$cor |> filter(pc=="PC2")
+      diversity_note <- paste0(latest,"년 PC2와 비영 식품 변수 수의 상관은 r=",d2_num(pc2$items,2),
+        "이지만, 이 변수 수와 물 섭취량의 직접 상관은 r=",d2_num(c$annual[[latest]]$item_water_cor,2),
+        "으로 약합니다. 재료·음식 변수를 함께 센 값이므로 실제 반찬 가짓수나 '한식 식사'로 단정하지 않습니다.")
+      tagList(
+        d2_panel("1. 고령층일수록 수분 충분섭취량 기준 미달 비율이 높다",tags$ul(
+          tags$li(strong(paste0("65세 이상 전체 ",d2_pct(stats_all()$low_rate),"가 기준 미달. ")),
+            "80세 이상은 ",old_rate(),"로 남녀 모두 약 10명 중 8명입니다. 비율은 영양조사 가중치를 적용했습니다."),
+          tags$li("65–69 → 70–74 → 75–79 → 80+ 순서의 기준 미달 비율: ",age_rates,". 연령대가 높을수록 비율이 높습니다."),
+          tags$li("80세 이상은 65–69세보다 하루 평균 총수분이 ",age_gap," 적습니다(성별 내 비교, 가중 평균)."),
+          tags$li(latest,"년 식품 변수를 포함한 보정 LASSO에서는 나이 1세 증가당 ",sprintf("%+.2f",demo["age"]),
+            "컵/일, 여성은 남성 대비 ",sprintf("%+.2f",demo["sex"]),"컵/일의 관련성이 나타났습니다. 개인이 나이 들면서 감소하는 양을 추적한 결과는 아닙니다.")),
+          note="분석에 적용한 기준은 남성 2,100 / 여성 1,800 mL입니다. 총수분은 조리수 미포함·중복 가능 차류 제외 추정치이며, 기준 미달은 실제 수분 부족이나 탈수 진단이 아닙니다."),
+        d2_panel("2. 식사 정보만으로 물 섭취량을 예측하는 데는 한계가 있다",tags$ul(
+          tags$li(strong("PCR의 평균 예측 대비 오차 개선율: "),pcr_results,". 양수는 개선, 음수는 악화이며 연도별 결과가 일관되지 않습니다."),
+          tags$li(baseline_note),tags$li(i$c," 선택 여부는 LASSO의 최소 CV 오차 기준입니다."),
+          tags$li(conservative_note))),
+        d2_panel("3. 일부 식품군에서는 같은 방향의 관련성이 반복된다",tags$ul(
+          tags$li(positive_note),tags$li(stable_note),tags$li(beverage_note),tags$li(diversity_note)))
+      )
+    })
     output$dim_table <- renderTable({available()$dims |> transmute(연도=year,개인=n,재료=ingredients,음식=dishes,p=p,`p/n`=round(p/n,2),`0 비율`=d2_pct(sparsity),`p > n`=ifelse(p_gt_n,"Yes","No"))},striped=TRUE,spacing="xs")
     period_data <- reactive({available()$eda[[input$age_band]] |> filter(period==input$period) |> mutate(age_band=factor(age_band,levels=if(input$age_band=="age5") D2_AGE else c("65–74","75+")))})
     output$water_hist <- renderPlotly({d<-available()$eda$water_hist |> filter(period==input$period);m<-available()$eda$stats |> filter(period==input$period) |> pull(median_cup);shiny::validate(shiny::need(nrow(d)>0,"표시할 자료 없음"));plot_ly(d,x=~bin,y=~n,type="bar",marker=list(color=D2_BLUE),hovertemplate="%{x} 컵<br>n=%{y}<extra></extra>") |> d2_layout("물 (컵/day)","표본 수",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
