@@ -51,8 +51,8 @@ data2UI <- function(id) {
         d2_panel("선택한 기간의 세부 요약",d2_table(ns("age_table")))),
       tabPanel("3. 식이패턴",value="pca",
         d2_why("음수량은 전반적인 식이패턴과 관련되는가?","2,000개 안팎의 식품 변수를 주성분으로 요약하고, 각 PC의 해석 및 물 섭취와의 관계를 확인합니다."),
-        d2_row(selectInput(ns("analysis_year"),"고차원 분석 연도",choices=2022:2024,selected=2024),selectInput(ns("pc"),"Loading 주성분",choices=paste0("PC",1:3)),sliderInput(ns("load_n"),"상위 loading 개수",min=5,max=20,value=10,step=5)),
-        d2_row(d2_panel("Scree plot",d2_plot(ns("scree")),note="표준화된 전체 변수 분산 대비 설명 비율. 낮은 비율이면 소수 PC 요약에 한계가 있습니다."),d2_panel("PC loading",d2_plot(ns("loading"),"440px"),note="절댓값이 큰 변수로 PC를 해석합니다. PC 부호는 임의적이며 연도별 축이 반드시 동일하지 않습니다.")),
+        d2_row(selectInput(ns("analysis_year"),"고차원 분석 연도",choices=2022:2024,selected=2024),selectInput(ns("pc"),"주성분",choices=paste0("PC",1:3)),sliderInput(ns("load_n"),"표시할 주요 식품 수",min=5,max=10,value=10,step=5)),
+        d2_row(d2_panel("Scree plot",d2_plot(ns("scree")),note="표준화된 전체 변수 분산 대비 설명 비율. 낮은 비율이면 소수 PC 요약에 한계가 있습니다."),d2_panel("PC loading: 주성분을 구성하는 주요 식품",d2_plot(ns("loading"),"440px"),note="막대가 길수록 선택한 PC를 구성하는 가중치의 절댓값이 큽니다. 양수·음수는 PC 내 방향이며 물 섭취와의 관계를 뜻하지 않습니다. PC 부호는 임의적이고 연도별 PC도 서로 다릅니다. 전체 식품명과 코드는 막대에 마우스를 올리면 볼 수 있습니다.")),
         d2_row(d2_panel("PC1 × PC2 score 분포",radioButtons(ns("score_color"),"색상",choices=c("평균 물 컵"="mean_water","평균 비영(非零) 변수 수"="mean_items"),inline=TRUE),d2_plot(ns("score"),"410px"),note="개별 점 대신 집계 셀로 시각화. 원 크기 = 셀 인원, 색 = 평균. 작은 셀은 제외합니다."),d2_panel("AI 미달 vs AI 이상: PC score",d2_plot(ns("pc_groups")),note="PC 점수를 표준편차 단위로 비교한 비가중 기술통계. 총수분은 식품 수분을 포함하므로 예측 성능이나 인과 효과로 해석하지 않습니다.")),
         d2_panel("PC와 물·식품 다양성 지표",d2_plot(ns("cor")),textOutput(ns("item_cor")),note="비영 변수 수는 재료와 음식 변수를 함께 세므로 실제 반찬 가짓수와 같지 않습니다."),
         d2_panel("보조 분석: 식품군 PCA loading",d2_plot(ns("group_heat"),"560px"),note="식품군 수준의 PCA는 해석 보조용이며 고차원 분석 자체는 아닙니다.")),
@@ -147,7 +147,19 @@ data2Server <- function(id,cache) {
     output$trend <- renderPlotly({d<-available()$eda$trend;plot_ly(d,x=~factor(year),y=~low_rate,color=~sex_lab,colors=c(D2_BLUE,D2_GREEN),type="scatter",mode="lines+markers") |> d2_layout("연도","AI 미달 비율",percent=TRUE) |> layout(yaxis=list(range=c(0,1),tickformat=".0%"))})
     output$age_table <- renderTable({period_data() |> transmute(성별=sex_lab,연령대=age_band,표본=n,`평균 총수분(mL)`=round(mean_total),`AI 미달`=d2_pct(low_rate))},striped=TRUE,spacing="xs")
     output$scree <- renderPlotly({d<-ann(input$analysis_year)$scree;plot_ly(d,x=~pc,y=~variance,type="scatter",mode="lines+markers",name="개별 PC",line=list(color=D2_GREEN)) |> add_trace(y=~cumulative,name="누적 설명률",line=list(color=D2_BLUE,dash="dot")) |> d2_layout("PC","설명 분산 비율",percent=TRUE)})
-    output$loading <- renderPlotly({d<-ann(input$analysis_year)$loading |> filter(pc==input$pc) |> slice_max(abs(loading),n=input$load_n,with_ties=FALSE) |> arrange(loading);d$name<-make.unique(d$name);plot_ly(d,x=~loading,y=~factor(name,levels=name),type="bar",orientation="h",marker=list(color=ifelse(d$loading<0,D2_ORANGE,D2_GREEN))) |> d2_layout("Loading","",legend=FALSE,left=145)})
+    output$loading <- renderPlotly({
+      d <- ann(input$analysis_year)$loading |> filter(pc==input$pc) |>
+        slice_max(abs(loading),n=input$load_n,with_ties=FALSE) |> arrange(loading)
+      # Use feature codes as positions: different foods may share a display name.
+      labels <- ifelse(nchar(d$name)>23,paste0(substr(d$name,1,22),"…"),d$name)
+      plot_ly(d,x=~loading,y=~factor(var,levels=var),type="bar",orientation="h",
+        marker=list(color=ifelse(d$loading<0,D2_ORANGE,D2_GREEN)),
+        text=~paste0(name,"<br>코드: ",var),textposition="none",
+        hovertemplate="%{text}<br>Loading: %{x:.3f}<extra></extra>") |>
+        d2_layout("PC 구성 가중치 (loading)","",legend=FALSE,left=175) |>
+        layout(yaxis=list(tickmode="array",tickvals=d$var,ticktext=labels),
+          xaxis=list(zeroline=TRUE),title=list(text=input$pc),margin=list(t=40))
+    })
     output$score <- renderPlotly({d<-ann(input$analysis_year)$score_bins; if(!nrow(d)) return(d2_empty("표시 기준을 충족한 셀 없음"));d$value<-d[[input$score_color]];plot_ly(d,x=~x,y=~y,type="scatter",mode="markers",size=~n,sizes=c(5,25),color=~value,colors="Blues",text=~paste0("표본: ",n,"<br>평균 물: ",round(mean_water,2),"컵<br>평균 비영 변수 수: ",round(mean_items,1)),hoverinfo="text",marker=list(opacity=.8)) |> colorbar(title=if(input$score_color=="mean_water")"컵"else"변수 수") |> d2_layout("PC1","PC2",legend=FALSE)})
     output$pc_groups <- renderPlotly({d<-ann(input$analysis_year)$pc_groups;if(!nrow(d))return(d2_empty("그룹 비교 자료 없음"));plot_ly(d,x=~pc,y=~mean_score,color=~group,colors=c(D2_ORANGE,D2_GREEN),type="bar",text=~paste("n=",n),hoverinfo="x+y+text+name") |> d2_layout("PC","평균 표준화 score") |> layout(barmode="group")})
     output$cor <- renderPlotly({d<-head(ann(input$analysis_year)$cor,10);plot_ly(d,x=~pc,y=~water,type="bar",name="물",marker=list(color=D2_BLUE)) |> add_bars(y=~items,name="비영 변수 수",marker=list(color=D2_GREEN)) |> d2_layout("PC","Pearson r") |> layout(barmode="group",yaxis=list(range=c(-1,1)))})

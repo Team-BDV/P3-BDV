@@ -92,8 +92,13 @@ gname <- function(x) { a <- unname(grp_names[x]); ifelse(is.na(a),x,a) }
 nonconstant <- function(x) apply(x,2,function(v) all(is.finite(v)) && stats::sd(v)>0)
 fit_pca <- function(x,m) {
   # prcomp_irlba computes only leading components; full PCA fallback for small matrices.
-  if (m >= min(dim(x))-1L) prcomp(x,center=TRUE,scale.=TRUE,rank.=m)
+  fit <- if (m >= min(dim(x))-1L) prcomp(x,center=TRUE,scale.=TRUE,rank.=m)
   else irlba::prcomp_irlba(x,n=m,center=TRUE,scale.=TRUE)
+  # irlba may omit rotation row names. Preserve the input feature codes so
+  # loading rows join to food names instead of becoming numeric row indices.
+  stopifnot(nrow(fit$rotation)==ncol(x),!is.null(colnames(x)),!anyDuplicated(colnames(x)))
+  rownames(fit$rotation) <- colnames(x)
+  fit
 }
 get_coef <- function(fit,rule) {
   b <- as.matrix(coef(fit,s=rule))
