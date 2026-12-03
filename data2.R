@@ -40,7 +40,7 @@ data2UI <- function(id) {
       tabPanel("1. 데이터",value="data",
         d2_why("왜 고차원 분석이 필요한가?","65세 이상 개인의 24시간 회상법(24RC) 식사 기록을 연도별 개인 × 식품 행렬로 변환합니다."),
         d2_panel("Long → Wide",tags$ol(tags$li(strong("Long: "),"개인 × 먹은 음식 기록"),tags$li(strong("정제: "),"65세 이상 · 물/24RC 응답 · 희귀 변수 제거"),tags$li(strong("Wide: "),"행: 개인 / 열: 재료·음식 / log1p(g)")),note="식품군(g_)은 별도 보조 분석에만 사용합니다. 미섭취는 0으로 처리하며 분산이 0인 열은 제외합니다."),
-        d2_panel("연도별 n vs p",d2_plot(ns("dimensions"),"320px"),d2_table(ns("dim_table")),note="p는 f_ 및 d_ 변수 수입니다. p > n 여부는 실제 행렬을 기준으로 확인합니다."),
+        d2_panel("연도별 n vs p",d2_table(ns("dim_table")),note="p는 f_ 및 d_ 변수 수입니다. p > n 여부는 실제 행렬을 기준으로 확인합니다."),
         d2_panel("왜 결과변수를 두 가지로 나누는가?",p(strong("EDA · 총수분(mL): "),"물(컵 × 200) + 식품 수분(중복 가능 차류 제외). 팀 자료 기준 남성 2,100 / 여성 1,800 mL 미만을 AI 미달로 정의."),p(strong("모델 · 물(컵): "),"총수분에는 설명변수인 식품 자체의 수분이 포함되므로 기계적 상관을 줄이기 위해 물을 결과변수로 사용합니다."),p(class="help-block","물 섭취량(N_WAT_C)은 생수뿐 아니라 보리차·결명자차·옥수수차 등을 포함합니다. 중복 가능성을 줄이기 위해 보리차 재료 코드(15070) 및 물로 명시된 기록을 식품 수분과 모델 입력에서 제외했습니다. 이 코드는 다른 무가당 차류에도 사용되므로 보수적인 제외 기준입니다. 조리 시 추가된 물은 자료에 포함되지 않아 총수분은 이를 제외한 추정치입니다."))),
       tabPanel("2. 현황",value="eda",
         d2_why("누가 충분섭취량에 미달하는가?","전체 분포를 보고 성별·연령대별 차이를 탐색합니다. 이 단계는 총수분 AI 미달 집단을 이해하는 데 초점을 둡니다."),
@@ -53,7 +53,7 @@ data2UI <- function(id) {
         d2_why("음수량은 전반적인 식이패턴과 관련되는가?","2,000개 안팎의 식품 변수를 주성분으로 요약하고, 각 PC의 해석 및 물 섭취와의 관계를 확인합니다."),
         d2_row(selectInput(ns("analysis_year"),"고차원 분석 연도",choices=2022:2024,selected=2024),selectInput(ns("pc"),"주성분",choices=paste0("PC",1:3)),sliderInput(ns("load_n"),"표시할 주요 식품 수",min=5,max=10,value=10,step=5)),
         d2_row(d2_panel("Scree plot",d2_plot(ns("scree")),note="표준화된 전체 변수 분산 대비 설명 비율. 낮은 비율이면 소수 PC 요약에 한계가 있습니다."),d2_panel("PC loading: 주성분을 구성하는 주요 식품",d2_plot(ns("loading"),"440px"),note="막대가 길수록 선택한 PC를 구성하는 가중치의 절댓값이 큽니다. 양수·음수는 PC 내 방향이며 물 섭취와의 관계를 뜻하지 않습니다. PC 부호는 임의적이고 연도별 PC도 서로 다릅니다. 전체 식품명과 코드는 막대에 마우스를 올리면 볼 수 있습니다.")),
-        d2_row(d2_panel("PC1 × PC2 score 분포",radioButtons(ns("score_color"),"색상",choices=c("평균 물 컵"="mean_water","평균 비영(非零) 변수 수"="mean_items"),inline=TRUE),d2_plot(ns("score"),"410px"),note="개별 점 대신 집계 셀로 시각화. 원 크기 = 셀 인원, 색 = 평균. 작은 셀은 제외합니다."),d2_panel("AI 미달 vs AI 이상: PC score",d2_plot(ns("pc_groups")),note="PC 점수를 표준편차 단위로 비교한 비가중 기술통계. 총수분은 식품 수분을 포함하므로 예측 성능이나 인과 효과로 해석하지 않습니다.")),
+        d2_panel("PC1 × PC2 score 분포",radioButtons(ns("score_color"),"색상",choices=c("평균 물 컵"="mean_water","평균 비영(非零) 변수 수"="mean_items"),inline=TRUE),d2_plot(ns("score"),"410px"),note="개별 점 대신 집계 셀로 시각화. 원 크기 = 셀 인원, 색 = 평균. 작은 셀은 제외합니다."),
         d2_panel("PC와 물·식품 다양성 지표",d2_plot(ns("cor")),textOutput(ns("item_cor")),note="비영 변수 수는 재료와 음식 변수를 함께 세므로 실제 반찬 가짓수와 같지 않습니다."),
         d2_panel("보조 분석: 식품군 PCA loading",d2_plot(ns("group_heat"),"560px"),note="식품군 수준의 PCA는 해석 보조용이며 고차원 분석 자체는 아닙니다.")),
       tabPanel("4. 모델 비교",value="cv",
@@ -123,7 +123,6 @@ data2Server <- function(id,cache) {
     })
     output$summary <- renderUI({i<-insights();tags$ul(tags$li(i$a),tags$li(i$b),tags$li(i$c))})
     output$conclusion <- renderUI({i<-insights();tagList(p(strong("01 · 인구학적 특성"),br(),i$a),p(strong("02 · 식이 정보의 설명력"),br(),i$b," ",i$c),p(strong("03 · 반복되는 식품군 신호"),br(),i$d))})
-    output$dimensions <- renderPlotly({d<-available()$dims;plot_ly(d,x=~factor(year),y=~n,type="bar",name="n · 개인",marker=list(color=D2_BLUE)) |> add_bars(y=~p,name="p · 재료+음식",marker=list(color=D2_GREEN)) |> d2_layout("연도","개수") |> layout(barmode="group")})
     output$dim_table <- renderTable({available()$dims |> transmute(연도=year,개인=n,재료=ingredients,음식=dishes,p=p,`p/n`=round(p/n,2),`0 비율`=d2_pct(sparsity),`p > n`=ifelse(p_gt_n,"Yes","No"))},striped=TRUE,spacing="xs")
     period_data <- reactive({available()$eda[[input$age_band]] |> filter(period==input$period) |> mutate(age_band=factor(age_band,levels=if(input$age_band=="age5") D2_AGE else c("65–74","75+")))})
     output$water_hist <- renderPlotly({d<-available()$eda$water_hist |> filter(period==input$period);m<-available()$eda$stats |> filter(period==input$period) |> pull(median_cup);shiny::validate(shiny::need(nrow(d)>0,"표시할 자료 없음"));plot_ly(d,x=~bin,y=~n,type="bar",marker=list(color=D2_BLUE),hovertemplate="%{x} 컵<br>n=%{y}<extra></extra>") |> d2_layout("물 (컵/day)","표본 수",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
@@ -161,7 +160,6 @@ data2Server <- function(id,cache) {
           xaxis=list(zeroline=TRUE),title=list(text=input$pc),margin=list(t=40))
     })
     output$score <- renderPlotly({d<-ann(input$analysis_year)$score_bins; if(!nrow(d)) return(d2_empty("표시 기준을 충족한 셀 없음"));d$value<-d[[input$score_color]];plot_ly(d,x=~x,y=~y,type="scatter",mode="markers",size=~n,sizes=c(5,25),color=~value,colors="Blues",text=~paste0("표본: ",n,"<br>평균 물: ",round(mean_water,2),"컵<br>평균 비영 변수 수: ",round(mean_items,1)),hoverinfo="text",marker=list(opacity=.8)) |> colorbar(title=if(input$score_color=="mean_water")"컵"else"변수 수") |> d2_layout("PC1","PC2",legend=FALSE)})
-    output$pc_groups <- renderPlotly({d<-ann(input$analysis_year)$pc_groups;if(!nrow(d))return(d2_empty("그룹 비교 자료 없음"));plot_ly(d,x=~pc,y=~mean_score,color=~group,colors=c(D2_ORANGE,D2_GREEN),type="bar",text=~paste("n=",n),hoverinfo="x+y+text+name") |> d2_layout("PC","평균 표준화 score") |> layout(barmode="group")})
     output$cor <- renderPlotly({d<-head(ann(input$analysis_year)$cor,10);plot_ly(d,x=~pc,y=~water,type="bar",name="물",marker=list(color=D2_BLUE)) |> add_bars(y=~items,name="비영 변수 수",marker=list(color=D2_GREEN)) |> d2_layout("PC","Pearson r") |> layout(barmode="group",yaxis=list(range=c(-1,1)))})
     output$item_cor <- renderText(paste0("비영 변수 수와 물의 Pearson r = ",round(ann(input$analysis_year)$item_water_cor,3)))
     output$group_heat <- renderPlotly({a<-ann(input$analysis_year);d<-a$group_load |> select(name,pc,loading) |> pivot_wider(names_from=pc,values_from=loading);z<-as.matrix(d[,c("PC1","PC2","PC3")]);labs<-paste0(a$group_var$pc," (",d2_pct(a$group_var$variance),")");plot_ly(x=labs,y=d$name,z=z,type="heatmap",zmid=0,colorscale="RdBu",zmin=-max(abs(z)),zmax=max(abs(z)),hovertemplate="%{y}<br>%{x}<br>loading=%{z:.3f}<extra></extra>") |> d2_layout("","",legend=FALSE,left=115)})
