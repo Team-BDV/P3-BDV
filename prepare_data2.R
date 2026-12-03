@@ -1,7 +1,8 @@
 # Data 2 | Run OFFLINE, once, from the Data2_shiny directory.
-# Rscript prepare_data2.R [input directory] [cache output path]
+# Rscript prepare_data2.R [input directory] [cache output path] [raw SAS directory]
 # Input: teammate's 3 annual wide RDS files, 3yr RDS, lookup RDS files,
-# and either eda_person.rds (see README) or the three 24RC SAS files.
+# optional eda_person.rds, and the three ALL/24RC SAS pairs for validation.
+# Keep the original RDS inputs: water_review.R applies exclusions in memory.
 # No row-level data or identifiers are written to the app cache.
 
 library(dplyr)
@@ -13,16 +14,13 @@ library(haven)
 args <- commandArgs(trailingOnly = TRUE)
 in_dir <- if (length(args) >= 1) args[1] else "input"
 out_file <- if (length(args) >= 2) args[2] else "data2_cache.rds"
+raw_dir <- if (length(args) >= 3) args[3] else "."
+source("water_review.R",encoding="UTF-8")
 YEARS <- 2022:2024
 K <- 10L
 MAX_PC <- 50L
 MIN_CELL <- 5L  # display suppression only, not a guarantee of anonymization
-# Confirm these with the team and survey documentation BEFORE deployment.
-# The original preprocessing.R has water_codes <- c() as a placeholder.
-# Set TRUE only after confirming the wide matrices exclude direct plain-water predictors
-# and NF_WATER does not double-count the separately reported plain water.
-WATER_REVIEWED <- FALSE
-if (!WATER_REVIEWED) warning("Water code / total-water definition not yet confirmed. Cache is for local review only.")
+# The review flag is computed from raw-data checks below, never manually toggled.
 rd <- function(f) {
   path <- file.path(in_dir, f)
   if (!file.exists(path)) stop("Missing input: ", path, call. = FALSE)
@@ -35,7 +33,8 @@ sex_label <- function(x) factor(x, levels = c(1,2), labels = c("남성", "여성
 age_label <- function(x) cut(x, c(65,70,75,80,Inf), right=FALSE, labels=c("65–69", "70–74", "75–79", "80+"))
 wm <- function(x,w) { ok <- is.finite(x) & is.finite(w) & w>0; if(any(ok)) weighted.mean(x[ok],w[ok]) else NA_real_ }
 
-# 1. EDA data: total water = plain water cups * 200 + food/beverage water.
+# 1. EDA: reported water cups * 200 + food water, excluding water-like records.
+# Added cooking water is unavailable; this is a conservative intake estimate.
 # Use the exact same sample restriction as EDA.R.
 if (file.exists(file.path(in_dir,"eda_person.rds"))) {
   eda <- rd("eda_person.rds")
@@ -44,7 +43,7 @@ if (file.exists(file.path(in_dir,"eda_person.rds"))) {
   base <- rd("knhanes_elderly_3yr.rds")
   need(base,c("ID","year","sex","age","water","wt"),"3yr RDS")
   fw <- map_dfr(YEARS, function(yr) {
-    f <- file.path(in_dir,sprintf("hn%02d_24rc.sas7bdat",yr %% 100))
+    f <- file.path(raw_dir,sprintf("hn%02d_24rc.sas7bdat",yr %% 100))
     if (!file.exists(f)) stop("Need ", f, " or eda_person.rds from the team.")
     r <- haven::read_sas(f, encoding="CP949", col_select=c(ID,NF_WATER)) |> haven::zap_labels()
     r |> mutate(ID=as.character(ID)) |> group_by(ID) |>
@@ -53,6 +52,10 @@ if (file.exists(file.path(in_dir,"eda_person.rds"))) {
   })
   eda <- base |> mutate(ID=as.character(ID),year=as.integer(year)) |> inner_join(fw,by=c("ID","year"))
 }
+eda <- eda |> filter(year %in% YEARS,age>=65,sex %in% c(1,2),is.finite(water),water>=0,
+                     !water %in% c(8888,9999),is.finite(food_water),food_water>=0)
+water_data <- d2_review_water(eda,raw_dir,YEARS)
+eda <- water_data$eda
 eda <- eda |> mutate(ID=as.character(ID),year=as.integer(year),water=as.numeric(water),
                       sex_lab=sex_label(sex),age5=age_label(age),
                       age2=factor(if_else(age>=75,"75+","65–74"),levels=c("65–74","75+")),
@@ -104,6 +107,7 @@ run_year <- function(yr) {
   need(d,c("ID","year","water","age","sex"),"wide RDS")
   d <- d |> filter(year==yr,age>=65,sex %in% c(1,2),is.finite(water),water>=0,!water %in% c(8888,9999))
   if (anyDuplicated(d[c("ID","year")])) stop("Wide: duplicate person-year IDs in ",yr)
+  d <- d2_adjust_water_predictors(d,water_data$adjustments[[as.character(yr)]])
   cols <- grep("^(f|d)_",names(d),value=TRUE)
   X0 <- as.matrix(d[,cols,drop=FALSE]); storage.mode(X0) <- "double"
   if(any(!is.finite(X0))) stop("Non-finite wide predictor; check preprocessing in ",yr)
@@ -210,7 +214,7 @@ stability <- sel_all |> group_by(var,name) |> summarise(n_years=n_distinct(year)
   same_sign=n_distinct(sign(coef))==1,mean_coef=mean(coef),.groups="drop") |>
   mutate(eligible_years=vapply(var,function(v) sum(vapply(res,function(r) v %in% r$eligible,logical(1))),integer(1))) |>
   arrange(desc(n_years),desc(abs(mean_coef)))
-cache <- list(version=1L,water_reviewed=WATER_REVIEWED,min_cell=MIN_CELL,years=YEARS,
+cache <- list(version=1L,water_reviewed=isTRUE(water_data$review$reviewed),water_review=water_data$review,min_cell=MIN_CELL,years=YEARS,
               eda=list(stats=eda_stats,age2=eda_age("age2"),age5=eda_age("age5"),water_hist=hist_water,total_hist=hist_total,trend=trend),
               annual=map(res,function(x) {x$eligible<-NULL;x}),dims=collect("dims"),cv_all=collect("cv"),
               selection_all=collect("selection_n"),stability=stability,group_fit=collect("group_fit"))
