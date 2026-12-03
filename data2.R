@@ -53,7 +53,11 @@ data2UI <- function(id) {
       tabPanel("3. 식이패턴",value="pca",
         d2_why("음수량은 전반적인 식이패턴과 관련되는가?","2,000개 안팎의 식품 변수를 주성분으로 요약하고, 각 PC의 해석 및 물 섭취와의 관계를 확인합니다."),
         d2_row(selectInput(ns("analysis_year"),"고차원 분석 연도",choices=2022:2024,selected=2024),selectInput(ns("pc"),"주성분",choices=paste0("PC",1:3)),sliderInput(ns("load_n"),"표시할 주요 식품 수",min=5,max=10,value=10,step=5)),
-        d2_row(d2_panel("Scree plot",d2_plot(ns("scree")),note="표준화된 전체 변수 분산 대비 설명 비율. 낮은 비율이면 소수 PC 요약에 한계가 있습니다."),d2_panel("PC loading: 주성분을 구성하는 주요 식품",d2_plot(ns("loading"),"440px"),note="막대가 길수록 선택한 PC를 구성하는 가중치의 절댓값이 큽니다. 양수·음수는 PC 내 방향이며 물 섭취와의 관계를 뜻하지 않습니다. PC 부호는 임의적이고 연도별 PC도 서로 다릅니다. 전체 식품명과 코드는 막대에 마우스를 올리면 볼 수 있습니다.")),
+        d2_panel("PCA 설명률",textOutput(ns("scree_note")),
+          d2_row(d2_panel("개별 PC 설명률 (Scree plot)",d2_plot(ns("scree"),"300px")),
+                 d2_panel("PC 개수별 누적 설명률",d2_plot(ns("scree_cumulative"),"300px"))),
+          note="왼쪽은 PC 하나가, 오른쪽은 PC1부터 해당 PC까지 합쳐서 설명하는 비율입니다. 세로축 범위는 서로 다릅니다. 분모는 표준화된 전체 식품 변수의 분산이며, 물 섭취량의 예측 정확도를 뜻하지 않습니다."),
+        d2_panel("PC loading: 주성분을 구성하는 주요 식품",d2_plot(ns("loading"),"440px"),note="막대가 길수록 선택한 PC를 구성하는 가중치의 절댓값이 큽니다. 양수·음수는 PC 내 방향이며 물 섭취와의 관계를 뜻하지 않습니다. PC 부호는 임의적이고 연도별 PC도 서로 다릅니다. 전체 식품명과 코드는 막대에 마우스를 올리면 볼 수 있습니다."),
         d2_panel("PC1 × PC2 score 분포",radioButtons(ns("score_color"),"색상",choices=c("평균 물 컵"="mean_water","평균 비영(非零) 변수 수"="mean_items"),inline=TRUE),d2_plot(ns("score"),"410px"),note="개별 점 대신 집계 셀로 시각화. 원 크기 = 셀 인원, 색 = 평균. 작은 셀은 제외합니다."),
         d2_panel("PC와 물·식품 다양성 지표",d2_plot(ns("cor")),textOutput(ns("item_cor")),note="비영 변수 수는 재료와 음식 변수를 함께 세므로 실제 반찬 가짓수와 같지 않습니다."),
         d2_panel("보조 분석: 식품군 PCA loading",d2_plot(ns("group_heat"),"560px"),note="식품군 수준의 PCA는 해석 보조용이며 고차원 분석 자체는 아닙니다.")),
@@ -170,7 +174,29 @@ data2Server <- function(id,cache) {
     output$mean_age <- renderPlotly(age_bar("mean_total","총수분 (mL/day)"))
     output$trend <- renderPlotly({d<-available()$eda$trend;plot_ly(d,x=~factor(year),y=~low_rate,color=~sex_lab,colors=c(D2_BLUE,D2_GREEN),type="scatter",mode="lines+markers") |> d2_layout("연도","AI 미달 비율",percent=TRUE) |> layout(yaxis=list(range=c(0,1),tickformat=".0%"))})
     output$age_table <- renderTable({period_data() |> transmute(성별=sex_lab,연령대=age_band,표본=n,`평균 총수분(mL)`=round(mean_total),`AI 미달`=d2_pct(low_rate))},striped=TRUE,spacing="xs")
-    output$scree <- renderPlotly({d<-ann(input$analysis_year)$scree;plot_ly(d,x=~pc,y=~variance,type="scatter",mode="lines+markers",name="개별 PC",line=list(color=D2_GREEN)) |> add_trace(y=~cumulative,name="누적 설명률",line=list(color=D2_BLUE,dash="dot")) |> d2_layout("PC","설명 분산 비율",percent=TRUE)})
+    output$scree_note <- renderText({
+      d <- ann(input$analysis_year)$scree |> arrange(pc)
+      paste0(input$analysis_year,"년: PC1은 ",d2_pct(d$variance[d$pc==1]),
+        ", PC1–PC2는 합계 ",d2_pct(d$cumulative[d$pc==2]),
+        ", 표시한 PC ",max(d$pc),"개는 합계 ",d2_pct(tail(d$cumulative,1)),
+        "의 식품 섭취 변동을 설명합니다.")
+    })
+    output$scree <- renderPlotly({
+      d <- ann(input$analysis_year)$scree |> arrange(pc)
+      plot_ly(d,x=~pc,y=~variance,type="scatter",mode="lines+markers",line=list(color=D2_GREEN),
+        hovertemplate="PC%{x}<br>개별 설명률: %{y:.2%}<extra></extra>") |>
+        d2_layout("주성분 (PC)","개별 설명률",legend=FALSE) |>
+        layout(xaxis=list(tickmode="array",tickvals=d$pc),
+          yaxis=list(range=c(0,max(d$variance)*1.15),tickformat=".1%"))
+    })
+    output$scree_cumulative <- renderPlotly({
+      d <- ann(input$analysis_year)$scree |> arrange(pc)
+      plot_ly(d,x=~pc,y=~cumulative,type="scatter",mode="lines+markers",line=list(color=D2_BLUE),
+        hovertemplate="PC1–PC%{x}<br>누적 설명률: %{y:.2%}<extra></extra>") |>
+        d2_layout("포함한 PC 개수","누적 설명률",legend=FALSE) |>
+        layout(xaxis=list(tickmode="array",tickvals=d$pc),
+          yaxis=list(range=c(0,min(1,max(d$cumulative)*1.15)),tickformat=".1%"))
+    })
     output$loading <- renderPlotly({
       d <- ann(input$analysis_year)$loading |> filter(pc==input$pc) |>
         slice_max(abs(loading),n=input$load_n,with_ties=FALSE) |> arrange(loading)
