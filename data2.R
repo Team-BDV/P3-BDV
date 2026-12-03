@@ -45,7 +45,8 @@ data2UI <- function(id) {
       tabPanel("2. 현황",value="eda",
         d2_why("누가 충분섭취량에 미달하는가?","전체 분포를 보고 성별·연령대별 차이를 탐색합니다. 이 단계는 총수분 AI 미달 집단을 이해하는 데 초점을 둡니다."),
         d2_row(selectInput(ns("period"),"EDA 기간",choices=c("2022–2024 통합"="All","2022","2023","2024"),selected="All"),radioButtons(ns("age_band"),"연령 구간",choices=c("5세 단위"="age5","65–74 / 75+"="age2"),inline=TRUE)),
-        d2_row(d2_panel("물 섭취량 분포",d2_plot(ns("water_hist")),note="자기보고 컵 수는 5컵, 10컵 등 어림 응답에 몰릴 수 있습니다."),d2_panel("총수분 섭취량 분포",d2_plot(ns("total_hist")),note="점선은 성별 충분섭취량. 분포는 비가중 표본 빈도입니다.")),
+        d2_panel("물 섭취량 분포",d2_plot(ns("water_hist")),note="자기보고 컵 수는 5컵, 10컵 등 어림 응답에 몰릴 수 있습니다."),
+        d2_panel("성별 총수분 섭취량 분포",d2_plot(ns("total_hist"),"390px"),note="막대는 각 성별 전체 표본 중 해당 200 mL 구간에 속한 비율입니다(비가중). 두 그래프의 축 범위는 같습니다. 점선은 성별 충분섭취량 기준입니다. 5명 미만 구간은 표시하지 않아 막대 비율의 합은 100%보다 작을 수 있습니다."),
         d2_row(d2_panel("성별·연령별 AI 미달 비율",d2_plot(ns("low_age")),note="영양조사 가중치를 적용한 기술적 비율."),d2_panel("성별·연령별 평균 총수분",d2_plot(ns("mean_age")),note="가중 평균, 단위 mL/day.")),
         d2_panel("연도별 AI 미달 비율",d2_plot(ns("trend"),"300px"),note="복합표본 층화·집락을 반영한 신뢰구간은 제공하지 않습니다. 연도별 차이의 유의성을 단정하지 않습니다."),
         d2_panel("선택한 기간의 세부 요약",d2_table(ns("age_table")))),
@@ -127,15 +128,39 @@ data2Server <- function(id,cache) {
     period_data <- reactive({available()$eda[[input$age_band]] |> filter(period==input$period) |> mutate(age_band=factor(age_band,levels=if(input$age_band=="age5") D2_AGE else c("65–74","75+")))})
     output$water_hist <- renderPlotly({d<-available()$eda$water_hist |> filter(period==input$period);m<-available()$eda$stats |> filter(period==input$period) |> pull(median_cup);shiny::validate(shiny::need(nrow(d)>0,"표시할 자료 없음"));plot_ly(d,x=~bin,y=~n,type="bar",marker=list(color=D2_BLUE),hovertemplate="%{x} 컵<br>n=%{y}<extra></extra>") |> d2_layout("물 (컵/day)","표본 수",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
     output$total_hist <- renderPlotly({
-      d<-available()$eda$total_hist |> filter(period==input$period)
-      plot_ly(d,x=~bin,y=~n,color=~sex_lab,colors=c(D2_BLUE,D2_GREEN),type="bar",opacity=.58) |>
-        d2_layout("총수분 (mL/day)","표본 수") |>
-        layout(barmode="overlay",shapes=list(
-          list(type="line",x0=2100,x1=2100,y0=0,y1=1,yref="paper",line=list(color=D2_BLUE,dash="dash",width=2)),
-          list(type="line",x0=1800,x1=1800,y0=0,y1=1,yref="paper",line=list(color=D2_GREEN,dash="dash",width=2))),
-          annotations=list(list(x=2100,y=1,xref="x",yref="paper",text="남 AI 2100",showarrow=FALSE,yshift=8,font=list(color=D2_BLUE,size=10)),
-                           list(x=1800,y=.90,xref="x",yref="paper",text="여 AI 1800",showarrow=FALSE,font=list(color=D2_GREEN,size=10))),
-          margin=list(t=28))
+      d <- available()$eda$total_hist |> filter(period==input$period)
+      # Denominators include everyone in each sex, including suppressed bins.
+      totals <- available()$eda$trend |>
+        filter(input$period=="All" | as.character(year)==input$period) |>
+        group_by(sex_lab) |> summarise(total_n=sum(n),.groups="drop")
+      d <- d |> left_join(totals,by="sex_lab") |> mutate(proportion=n/total_n)
+      shiny::validate(shiny::need(nrow(d)>0 && all(is.finite(d$proportion)),"표시할 자료 없음"))
+      sexes <- c("남성","여성"); thresholds <- c(2100,1800)
+      colors <- c(D2_BLUE,D2_GREEN)
+      x_range <- c(0,max(d$bin+100,thresholds))
+      y_range <- c(0,max(d$proportion)*1.15)
+      panels <- lapply(seq_along(sexes),function(i) {
+        q <- d |> filter(sex_lab==sexes[i])
+        plot_ly(q) |> add_bars(x=~bin,y=~proportion,width=200,
+          marker=list(color=colors[i]),name=sexes[i],
+          text=~paste0(bin-100,"–",bin+100," mL 미만<br>",n,"명 / ",total_n,"명"),
+          hovertemplate="%{text}<br>성별 내 비율: %{y:.1%}<extra></extra>") |>
+          add_trace(x=rep(thresholds[i],2),y=y_range,type="scatter",mode="lines",inherit=FALSE,
+            line=list(color=colors[i],dash="dash",width=2),hoverinfo="skip",showlegend=FALSE)
+      })
+      subplot(panels,nrows=1,shareY=TRUE,margin=.06) |>
+        d2_layout("총수분 (mL/day)","성별 내 표본 비율",percent=TRUE,legend=FALSE,left=65,bottom=65) |>
+        layout(xaxis=list(range=x_range),
+          xaxis2=list(title="총수분 (mL/day)",range=x_range,automargin=TRUE),
+          yaxis=list(range=y_range,tickformat=".0%"),bargap=0,
+          margin=list(t=65),
+          annotations=c(
+            lapply(seq_along(sexes),function(i) list(x=c(.22,.78)[i],y=1.16,xref="paper",yref="paper",
+              text=paste0(sexes[i]," (n=",d2_num(totals$total_n[match(sexes[i],totals$sex_lab)]),")"),
+              showarrow=FALSE)),
+            lapply(seq_along(sexes),function(i) list(x=thresholds[i],y=1,xref=if(i==1) "x" else "x2",yref="paper",
+              text=paste0("AI ",format(thresholds[i],big.mark=",")," mL"),
+              showarrow=FALSE,yanchor="bottom",yshift=5))))
     })
     age_bar <- function(metric,ylabel,pct=FALSE) {
       d<-period_data();d$value<-d[[metric]]
