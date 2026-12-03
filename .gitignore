@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# R / RStudio
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+.Renviron
+
+# Raw data
+*.sas7bdat
+input/
+
+# Processed data
+*.rds
+
+# EDA output
+eda_*.csv
+
+# Cache
+*_cache/
