@@ -61,13 +61,13 @@ data2UI <- function(id) {
       p(class="help-block","선택 연도는 PCA·회귀에 함께 적용됩니다. 기본값: 2024년.")),
     tabsetPanel(id=ns("section"),type="tabs",
       tabPanel("1. 데이터·EDA",value="eda",
-        d2_why("총수분 AI 미달은 어느 집단에서 흔한가?","물·총수분 분포와 성별·연령대별 AI 미달 비율을 살펴봅니다."),
-        d2_panel("분석 데이터와 수분 섭취량 정의",
-          p("65세 이상 노인의 24시간 회상법(24RC) 자료로 수분 섭취와 식이 특성을 분석합니다."),
+        d2_why("총수분 AI 미달은 어느 집단에서 흔한가?","수분 섭취 분포와 성별·연령대별 AI 미달 비율을 비교합니다."),
+        d2_panel("분석 대상과 기준",
+          p("65세 이상 노인의 24시간 회상법(24RC) 자료를 분석합니다."),
           tags$ul(
-            tags$li(strong("저섭취 집단: "),"하루 총수분이 충분섭취량(AI) 기준인 남성 2,100 mL / 여성 1,800 mL 미만인 사람."),
-            tags$li(strong("총수분(mL): "),"물(컵 × 200) + 식품 수분. EDA·PCA에서 AI 미달·이상 집단을 비교합니다."),
-            tags$li(strong("보조 회귀: "),"식이 정보로 물 섭취량(컵)을 설명합니다. AI 미달 여부를 예측하는 분류모델은 아닙니다.")),
+            tags$li(strong("저섭취(AI 미달): "),"하루 총수분이 남성 2,100 mL / 여성 1,800 mL 미만(충분섭취량 기준)."),
+            tags$li(strong("총수분(mL): "),"물(컵 × 200) + 식품 수분."),
+            tags$li(strong("보조 회귀: "),"식이 정보로 물 섭취량(컵)을 설명하며, AI 미달 여부는 예측하지 않습니다.")),
           textOutput(ns("sample_note")),
           d2_details("데이터 정제와 연도별 표본·변수 수",
             p("개인 × 식품 행렬을 구성해 연도별로 고차원 분석을 반복합니다."),
@@ -269,7 +269,7 @@ data2Server <- function(id,cache) {
       )
     })
 
-    output$sample_note <- renderText(paste0("3개년 EDA 표본: ",d2_num(stats_all()$n),"명 · 연도별 표본·변수 수는 아래 정제 상세를 참고하세요."))
+    output$sample_note <- renderText(paste0("3개년 EDA 표본: ",d2_num(stats_all()$n),"명 · 연도별 내역은 아래 정제 상세 참고."))
     output$water_note <- renderText({
       d <- available()$eda$stats |> filter(period==input$period)
       paste0("선택 기간의 하루 물 섭취량 중앙값은 ",d2_num(d$median_cup,1),"컵 (",d2_num(d$median_cup*200)," mL)입니다.")
