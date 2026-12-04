@@ -58,64 +58,66 @@ data2UI <- function(id) {
     uiOutput(ns("status")),
     conditionalPanel("input.section === 'pca' || input.section === 'models'",ns=ns,
       div(class="d2-controls",selectInput(ns("analysis_year"),"PCA·회귀 분석 연도",choices=2022:2024,selected=2024)),
-      p(class="help-block","기본 분석은 2024년입니다. 연도를 바꾸면 PCA와 회귀 결과에 함께 적용됩니다.")),
+      p(class="help-block","선택 연도는 PCA·회귀에 함께 적용됩니다. 기본값: 2024년.")),
     tabsetPanel(id=ns("section"),type="tabs",
       tabPanel("1. 데이터·EDA",value="eda",
-        d2_why("총수분 AI 미달은 어느 집단에서 흔한가?","물·총수분 분포로 섭취 수준을 확인하고, 성별·연령대별 미달 비율로 저섭취 집단의 특성을 살펴봅니다."),
+        d2_why("총수분 AI 미달은 어느 집단에서 흔한가?","물·총수분 분포와 성별·연령대별 AI 미달 비율을 살펴봅니다."),
         d2_panel("분석 데이터와 수분 섭취량 정의",
-          p("65세 이상 개인의 24시간 회상법(24RC) 기록을 개인 × 식품 행렬로 변환하고, 연도별로 고차원 분석을 반복합니다."),
-          p(strong("연구 질문: "),"65세 이상 노인 중 총수분 충분섭취량(AI) 기준에 미달하는 집단은 누구이며, 이들의 식이 특성은 어떠한가?"),
-          p(strong("저섭취 집단(lower intaker): "),"하루 총수분이 남성 2,100 mL / 여성 1,800 mL 미만인 사람으로 정의합니다. 기준 이상인 사람을 비교 집단으로 둡니다."),
-          p(strong("총수분(mL) = 물(컵 × 200) + 식품 수분. "),"EDA와 PCA 집단 비교에 같은 정의를 적용합니다. 물을 적게 마시는 것만으로 총수분 AI 미달로 분류하지 않습니다."),
-          p(class="help-block","보조 질문: 식이 정보는 물 섭취량(컵)을 얼마나 설명하는가? 회귀 분석은 연속형 물 섭취량을 대상으로 하며 AI 미달 집단을 예측하는 분류모델이 아닙니다."),
+          p("65세 이상 노인의 24시간 회상법(24RC) 자료로 수분 섭취와 식이 특성을 분석합니다."),
+          tags$ul(
+            tags$li(strong("저섭취 집단: "),"하루 총수분이 충분섭취량(AI) 기준인 남성 2,100 mL / 여성 1,800 mL 미만인 사람."),
+            tags$li(strong("총수분(mL): "),"물(컵 × 200) + 식품 수분. EDA·PCA에서 AI 미달·이상 집단을 비교합니다."),
+            tags$li(strong("보조 회귀: "),"식이 정보로 물 섭취량(컵)을 설명합니다. AI 미달 여부를 예측하는 분류모델은 아닙니다.")),
           textOutput(ns("sample_note")),
           d2_details("데이터 정제와 연도별 표본·변수 수",
+            p("개인 × 식품 행렬을 구성해 연도별로 고차원 분석을 반복합니다."),
             tags$ol(tags$li("65세 이상 중 물 섭취량과 24RC 응답이 있는 개인을 선정합니다."),
               tags$li("음식코드는 뒤 4자리로 통합하고, 2명 이상 섭취한 재료·음식을 남깁니다."),
               tags$li("개인 × 재료·음식 행렬에 log1p(g)를 적용합니다. 미섭취는 0, 분산이 0인 변수는 제외합니다.")),
             d2_table(ns("dim_table")),
             p(class="help-block","p는 재료(f_)와 음식(d_) 변수 수입니다. 식품군(g_)은 별도 보조 분석에 사용합니다."),
-            p(class="help-block","기준 출처: 보건복지부·한국영양학회, 2020 한국인 영양소 섭취기준, 수분의 성별·연령별 총수분 충분섭취량. 65–74세와 75세 이상 모두 남성 2,100 / 여성 1,800 mL/일입니다. ",
+            p(class="help-block","AI 기준: 보건복지부·한국영양학회, 2020 한국인 영양소 섭취기준. 65–74세·75세 이상 모두 남성 2,100 / 여성 1,800 mL/일. ",
               tags$a("2020 KDRIs 공개자료",href="https://kns.or.kr/FileRoom/FileRoom_view.asp?BoardID=Kdr&idx=108",target="_blank",rel="noopener noreferrer")," · ",
               tags$a("성별·연령별 수분 기준표 확인",href="https://uemc.ac.kr/cancer/info/info_pg03_01.jsp?board_code=BOARD_1&board_sequence=19095&dept=&find=&search=&str_page=1",target="_blank",rel="noopener noreferrer")),
-            p(class="help-block","물(N_WAT_C)은 보리차·결명자차·옥수수차 등을 포함합니다. 중복 가능 차류와 물 기록은 식품 수분·모델 입력에서 보수적으로 제외했으며, 조리수는 포함되지 않습니다. 모델은 식품 자체의 수분과 기계적으로 겹치는 관계를 줄이기 위해 총수분 대신 물을 사용합니다.")),
+            p(class="help-block","물(N_WAT_C)에는 보리차·결명자차·옥수수차 등이 포함됩니다. 중복 가능한 차류·물 기록은 식품 수분과 모델 입력에서 제외했으며, 조리수도 미포함입니다."),
+            p(class="help-block","회귀는 식품 수분과의 직접적인 중복을 줄이기 위해 총수분 대신 물 섭취량을 사용합니다.")),
           note="AI 미달은 하루 관측 섭취량의 기준 비교이며, 실제 수분 부족이나 탈수를 진단하지 않습니다."),
         selectInput(ns("period"),"EDA 기간",choices=c("2022–2024 통합"="All","2022","2023","2024"),selected="All"),
         d2_panel("1. 하루 물 섭취량 분포",d2_plot(ns("water_hist")),
           textOutput(ns("water_note")),note="1컵 = 200 mL. 5컵·10컵 등 어림 응답에 몰릴 수 있는 자기보고 자료입니다."),
         d2_panel("2. 성별 총수분 섭취량 분포",d2_plot(ns("total_hist"),"390px"),
-          note="성별로 AI 기준이 달라 분리했습니다. 막대는 성별 내 표본 비율(비가중), 점선은 AI 기준입니다. 두 패널의 축 범위는 같으며, 5명 미만 구간은 표시하지 않습니다."),
+          note="막대: 성별 내 비율(비가중) · 점선: 성별 AI 기준. 두 패널은 같은 축 범위이며, 5명 미만 구간은 제외합니다."),
         d2_panel("3. 성별·연령대별 AI 미달 비율",
           radioButtons(ns("age_band"),"연령대 비교",choices=c("전기·후기 노인 (65–74 / 75+)"="age2","세부 연령대 (5세 단위)"="age5"),selected="age2",inline=TRUE),
           textOutput(ns("age_view_note")),d2_plot(ns("low_age")),
           d2_table(ns("age_table")),
-          note="그래프와 표에 같은 기간·연령 구간을 적용합니다. AI 미달 비율과 평균 총수분은 영양조사 가중치를 적용한 기술통계입니다. 5세 단위로 전환하면 80세 이상까지의 변화를 확인할 수 있습니다.")),
+          note="AI 미달 비율·평균 총수분은 영양조사 가중치를 적용했습니다. 5세 단위를 선택하면 80세 이상까지 비교할 수 있습니다.")),
       tabPanel("2. PCA",value="pca",
-        d2_why("AI 미달 집단의 식이패턴은 어떻게 다른가?","수천 개 식품 변수를 PCA로 요약하고, loading으로 축의 의미를 확인한 뒤 AI 미달·이상 집단의 평균 score를 비교합니다."),
+        d2_why("AI 미달 집단의 식이패턴은 어떻게 다른가?","PCA로 식품 변수를 요약합니다. Loading으로 축의 의미를 읽고, 집단별 평균 score를 비교합니다."),
         d2_panel("1. Scree plot: 주성분별 설명률",d2_plot(ns("scree"),"320px"),textOutput(ns("scree_note")),
           note="설명률은 표준화된 전체 식품 변수의 분산 기준입니다. 물 섭취량의 예측 정확도를 뜻하지 않습니다."),
         d2_panel("2. PC별 주요 식품 loading",
           radioButtons(ns("pc"),"주성분",choices=paste0("PC",1:3),selected="PC1",inline=TRUE),
           d2_plot(ns("loading"),"430px"),
-          note="절댓값이 큰 10개 식품입니다. 부호는 PC 내 방향이며 물 섭취와의 관련 방향이 아닙니다. PC 부호와 구성은 연도마다 달라질 수 있습니다. 전체 식품명·코드는 마우스를 올려 확인합니다."),
+          note="절댓값 상위 10개 식품. 부호는 PC 내 방향이며 물 섭취와의 관련 방향이 아닙니다. PC 구성·부호는 연도별로 달라집니다. 식품명·코드는 마우스를 올려 확인하세요."),
         d2_details("보조 해석 · 식품군 PCA loading heatmap",d2_plot(ns("group_heat"),"560px"),
           p(class="help-block","재료·음식을 식품군 수준으로 단순화한 별도의 PCA입니다. 위 고차원 PCA의 PC1–PC3와 같은 축이 아닙니다.")),
         d2_panel("3. AI 미달·이상 집단의 식이패턴 비교",
-          p("저섭취 집단이 어떤 식품 구성의 축에서 다른 위치에 있는지 확인합니다. 위에서 선택한 PC의 loading과 함께 읽어 주세요."),
+          p("집단 간 score 차이를 위 PC별 식품 loading과 함께 해석하세요."),
           d2_plot(ns("pc_groups"),"360px"),textOutput(ns("pc_group_note")),
-          note="각 PC score를 해당 연도 전체 표본의 표준편차로 나눈 뒤 집단별 비가중 평균을 비교합니다. 0은 전체 표본 평균입니다. 성별·나이 보정이나 유의성 검정을 하지 않았으며, 연도별 PC는 구성·부호가 달라 직접 비교할 수 없습니다."),
-        p(class="help-block","총수분에는 식품 수분도 포함되므로 식이 특성과 집단 구분은 일부 정보를 공유합니다. 평균 score 차이는 집단의 기술적 특성이며, 물 섭취 행동의 원인이나 집단을 정확히 구별하는 능력을 입증하지 않습니다."),
+          note="Score는 해당 연도 전체 표본의 표준편차(SD) 단위이며, 0은 전체 평균입니다. 집단 평균은 비가중·성별·나이 미보정이며 유의성 검정은 하지 않았습니다. 연도 간 직접 비교는 불가합니다."),
+        p(class="help-block",strong("해석 주의: "),"총수분과 식이 변수는 식품 수분 정보를 공유합니다. Score 차이는 집단의 기술적 특성이며, 원인이나 분류 성능을 뜻하지 않습니다."),
         d2_details("보조 탐색 · PC score와 물 섭취량",
           d2_plot(ns("score"),"420px"),
           p(class="help-block","원 크기는 셀 인원, 색은 평균 물 섭취량입니다. 개별 점 대신 5명 이상인 집계 셀을 표시합니다."),
           d2_table(ns("cor_table")),textOutput(ns("item_cor")),
           p(class="help-block","비영 식품 변수 수는 재료·음식을 함께 세므로 실제 반찬 가짓수와 같지 않습니다. 상관만으로 특정 식사 방식이나 인과관계를 단정하지 않습니다."))),
       tabPanel("3. 보조 회귀",value="models",
-        d2_why("식이 정보만으로 물 섭취량을 설명하는 데 한계가 있는가?","저섭취 집단의 특성을 살펴본 뒤, 보조 분석으로 전체 노인의 물 섭취량(컵)과 식이 정보의 관련성을 탐색합니다. PCR·정규화 회귀의 CV 오차와 선택 식품을 비교합니다."),
-        p(class="help-block","결과변수는 연속형 물 섭취량입니다. CV MSE는 AI 미달 집단의 분류 정확도가 아니며, 물 섭취량 예측 결과로 저섭취 집단의 특성을 대신 설명하지 않습니다."),
+        d2_why("식이 정보만으로 물 섭취량을 설명하는 데 한계가 있는가?","전체 노인의 물 섭취량(컵)을 대상으로 PCR·정규화 회귀의 CV 오차와 선택 식품을 비교합니다."),
+        p(class="help-block",strong("분석 범위: "),"물 섭취량 예측을 위한 보조 분석입니다. AI 미달 집단의 특성이나 분류 정확도를 평가하지 않습니다."),
         d2_panel("1. PCR: PC 개수별 CV MSE",d2_plot(ns("pcr")),note="점선은 CV MSE가 가장 작은 PC 개수입니다. MSE가 작을수록 예측 오차가 작습니다."),
         d2_panel("2. 모델별 CV MSE 비교",d2_table(ns("cv_table")),textOutput(ns("cv_note")),
-          note="Null은 평균 예측, Demographics는 성별·나이만 사용한 기준선입니다. 식이 모델은 성별·나이를 포함하지 않으므로 이 비교로 인구학 정보에 대한 식이 정보의 추가 기여를 판단할 수 없습니다. MSE 단위는 컵²이며, 같은 CV로 튜닝·비교한 탐색적 결과입니다."),
+          note="Null: 평균 예측 · Demographics: 성별·나이 기준선. 식이 모델은 성별·나이를 포함하지 않아 식이 정보의 추가 기여는 평가할 수 없습니다. MSE 단위는 컵²이며, 같은 CV로 튜닝·비교한 탐색 결과입니다."),
         d2_panel("3. 선택된 식품·음식",
           d2_details("선택 기준·비교 모델 변경 (기본: LASSO, 최소 CV 오차)",
             d2_row(selectInput(ns("model"),"모델",choices=c("LASSO","Elastic net")),
@@ -123,9 +125,9 @@ data2UI <- function(id) {
             sliderInput(ns("food_n"),"표시할 최대 식품 수",min=5,max=30,value=20,step=5)),
           textOutput(ns("selection_note")),d2_plot(ns("food_coef"),"600px"),
           d2_details("선택 식품의 코드·계수 보기",d2_table(ns("food_table"))),
-          note="성별·나이를 보정하지 않은 식이 모델입니다. 양수는 물 섭취와 양의 관련, 음수는 음의 관련이며, AI 미달 위험의 증가·감소를 뜻하지 않습니다. 단위는 log1p(섭취 g) 1단위당 컵입니다. 섭취자가 적거나 서로 상관된 식품의 선택은 불안정할 수 있습니다.")),
+          note="계수 +/−는 물 섭취량과의 관련 방향이며, AI 미달 위험을 뜻하지 않습니다. 성별·나이 미보정, 단위는 log1p(섭취 g) 1단위당 컵입니다. 희귀·상관 식품의 선택은 불안정할 수 있습니다.")),
       tabPanel("4. 3개년 검증",value="validation",
-        d2_why("보조 분석의 관련성은 다른 연도에도 반복되는가?","물 섭취량에 대한 모델 개선율 → 선택 식품 → 식품군의 일관성을 확인해, 한 해의 관계만으로 저섭취 집단의 식이 특성을 일반화하지 않도록 합니다. 연도별 독립 반복이며 다른 연도에 학습 모델을 적용하는 외부 검증은 아닙니다."),
+        d2_why("보조 분석의 관련성은 다른 연도에도 반복되는가?","모델 개선율 → 선택 식품 → 식품군 순으로 일관성을 확인합니다. 연도별 독립 분석이며, 다른 연도에 모델을 적용하는 외부 검증은 아닙니다."),
         d2_panel("1. 연도별 모델 개선율",d2_plot(ns("stability_cv"),"380px"),
           note="평균 예측 대비 CV MSE 개선율입니다. 양수는 개선, 음수는 악화이며 모델의 우열이 해마다 반복되는지 살펴봅니다."),
         d2_panel("2. LASSO 선택 식품의 안정성",textOutput(ns("stability_note")),d2_table(ns("stable_table")),
@@ -133,12 +135,12 @@ data2UI <- function(id) {
         d2_panel("3. 식품군별 물 섭취량과의 관련성",d2_plot(ns("group_fit"),"700px"),
           note="성별·나이와 모든 식품군을 함께 포함한 비가중 OLS 계수 및 탐색적 95% 신뢰구간입니다. 복합표본·다중비교 보정은 적용하지 않았습니다.")),
       tabPanel("5. 결론",value="conclusion",
-        d2_why("저섭취 집단은 누구이며, 어디까지 설명할 수 있는가?","성별·연령대별 현황과 PCA 집단 비교로 중심 질문에 답하고, 물 섭취량에 대한 회귀 결과는 보조 근거로 정리합니다."),
+        d2_why("저섭취 집단은 누구이며, 어디까지 설명할 수 있는가?","성별·연령대별 현황과 식이패턴 차이를 정리하고, 보조 회귀의 해석 범위를 짚습니다."),
         uiOutput(ns("conclusion")),
         d2_panel("제언",tags$ul(
-          tags$li("AI 미달 비율이 높은 후기 노인(75세 이상), 특히 80세 이상에게 수분 섭취 현황 확인과 안내를 우선합니다."),
-          tags$li("식사를 간단히 하는 노인에게도 실제 물 섭취 습관을 함께 확인합니다. 반찬 수를 늘리면 물 섭취가 늘어난다는 효과는 확인되지 않았습니다."),
-          tags$li("물과 커피 등 음료의 섭취량을 각각 확인합니다. 음료도 수분에 기여하며, 이번 분석만으로 물과 음료의 대체 효과를 단정하지 않습니다."))),
+          tags$li(strong("고령층 우선: "),"75세 이상, 특히 80세 이상의 수분 섭취 확인·안내를 우선합니다."),
+          tags$li(strong("섭취 습관 확인: "),"간단히 식사하는 노인의 물 섭취도 살펴봅니다. 반찬 수 증가의 효과는 확인되지 않았습니다."),
+          tags$li(strong("물·음료 구분: "),"음료도 수분에 기여하므로 각각 확인합니다. 물과 음료의 대체 효과는 단정할 수 없습니다."))),
         d2_details("분석의 한계와 해석 범위",tags$ul(
           tags$li("24RC 하루 기록과 자기보고 물은 장기적인 평소 섭취를 완전히 반영하지 않습니다."),
           tags$li("횡단면 자료이므로 인과관계를 판단할 수 없습니다. AI 미달은 실제 부족·탈수 유병률이 아닙니다."),
@@ -214,21 +216,21 @@ data2Server <- function(id,cache) {
         filter(demo_mse<best_diet_mse) |>
         pull(year)
       baseline_note <- if(length(demographic_wins))
-        paste0(paste(demographic_wins,collapse="·"),"년에는 성별·나이만 사용한 기준선의 오차가 모든 식이 모델보다 작았습니다. 이는 식이 정보의 예측 이점이 제한적이라는 뜻이며, 요인의 인과적 영향력 순위는 아닙니다.") else
+        paste0(paste(demographic_wins,collapse="·"),"년에는 성별·나이 기준선이 모든 식이 모델보다 오차가 작았습니다. 예측력 비교이며 인과적 영향력의 순위는 아닙니다.") else
         "모델별 예측 오차 비교는 요인의 인과적 영향력 순위를 뜻하지 않습니다."
       conservative <- c$selection_all |> filter(rule=="lambda.1se")
       conservative_note <- if(nrow(conservative)>0 && all(conservative$n==0))
         "보수적인 1-SE 기준에서는 모든 연도의 LASSO·Elastic net이 식품을 하나도 선택하지 않았습니다." else
-        "선택 식품 수는 규제 강도에 따라 달라지므로 최소 오차 기준과 1-SE 기준을 함께 확인해야 합니다."
+        "선택 식품 수는 규제 강도에 따라 달라집니다. 최소 오차·1-SE 기준을 함께 확인하세요."
       groups <- c$group_fit |> group_by(name) |>
         summarise(n_years=n_distinct(year),positive=all(is.finite(estimate) & estimate>0),
           sig_years=paste(year[is.finite(p_value) & p_value<.05],collapse="·"),sig=sum(p_value<.05,na.rm=TRUE),.groups="drop") |>
         filter(n_years==length(years),positive,sig>=2)
       positive_note <- if(nrow(groups)) paste0(
         paste(groups$name,collapse="·"),
-        "는 섭취량이 많을수록 물 섭취량도 많은 방향의 관계가 3개년 모두 나타났습니다(성별·나이와 다른 식품군 보정). 명목 p<0.05인 연도는 ",
+        ": 3개년 모두 물 섭취량과 양의 관련(성별·나이·다른 식품군 보정). 명목 p<0.05: ",
         paste(paste0(groups$name," ",groups$sig_years,"년"),collapse=", "),
-        "입니다. 다중비교를 보정하지 않은 탐색적 결과입니다.") else
+        ". 다중비교 미보정 탐색 결과입니다.") else
         "3개년 모두 양의 방향이고 2개년 이상 명목 p<0.05인 식품군은 없었습니다."
       stable <- c$stability |> filter(n_years>=2,same_sign)
       stable_note <- paste0("개별 식품에서는 ",paste(paste0(stable$name," (",stable$n_years,"개년, ",
@@ -238,33 +240,36 @@ data2Server <- function(id,cache) {
       beverage_note <- if(nrow(beverage)==length(years) && all(beverage$estimate<0)) paste0(
         "음료류는 3개년 모두 음의 방향이지만, 명목 p<0.05인 연도는 ",
         if(any(beverage$p_value<.05)) paste0(paste(beverage$year[beverage$p_value<.05],collapse="·"),"년") else "없음",
-        "입니다. 물과 음료의 대체 가능성을 탐색할 단서이며, 실제 대체 효과가 확인된 것은 아닙니다.") else
+        "입니다. 실제 대체 효과가 확인된 것은 아닙니다.") else
         "음료류의 관련 방향과 불확실성은 연도별 결과에서 함께 확인해야 합니다."
       pc2 <- c$annual[[latest]]$cor |> filter(pc=="PC2")
-      diversity_note <- paste0(latest,"년 PC2와 비영 식품 변수 수의 상관은 r=",d2_num(pc2$items,2),
-        "이지만, 이 변수 수와 물 섭취량의 직접 상관은 r=",d2_num(c$annual[[latest]]$item_water_cor,2),
-        "으로 약합니다. 재료·음식 변수를 함께 센 값이므로 실제 반찬 가짓수나 '한식 식사'로 단정하지 않습니다.")
+      diversity_note <- paste0(latest,"년 비영 식품 변수 수와의 상관: PC2 r=",d2_num(pc2$items,2),
+        ", 물 섭취량 r=",d2_num(c$annual[[latest]]$item_water_cor,2),
+        ". 재료·음식을 함께 센 값이므로 실제 반찬 가짓수나 '한식 식사'를 뜻하지 않습니다.")
       group_note <- d2_pc_group_text(c$annual[[latest]]$pc_groups,"PC2",latest)
       tagList(
         d2_panel("1. 고령층일수록 AI 미달 비율이 높다",
-          p("65세 이상 전체의 AI 미달 가중 비율은 ",strong(d2_pct(stats_all()$low_rate)),"입니다. 80세 이상은 ",old_rate(),"입니다."),
-          p("80세 이상은 65–69세보다 하루 평균 총수분이 ",age_gap," 적습니다(성별 내 비교, 가중 평균)."),
+          tags$ul(
+            tags$li(strong("AI 미달 비율(가중): "),"65세 이상 전체 ",strong(d2_pct(stats_all()$low_rate))," · 80세 이상 ",old_rate(),"."),
+            tags$li(strong("총수분 격차: "),"80세 이상은 65–69세보다 하루 ",age_gap," 적습니다(성별 내 가중 평균).")),
           d2_details("세부 연령대·보정 결과",p("65–69 → 70–74 → 75–79 → 80+의 AI 미달 비율: ",age_rates),
-            p(latest,"년 보정 LASSO의 나이 1세 증가당 관련성은 ",sprintf("%+.2f",demo["age"]),"컵/일, 여성은 남성 대비 ",sprintf("%+.2f",demo["sex"]),"컵/일입니다. 인과적 효과나 개인의 노화에 따른 변화를 뜻하지 않습니다."))),
+            p(latest,"년 보정 LASSO: 나이 1세당 ",sprintf("%+.2f",demo["age"]),"컵/일 · 여성은 남성 대비 ",sprintf("%+.2f",demo["sex"]),"컵/일. 인과효과나 개인의 노화에 따른 변화는 아닙니다."))),
         d2_panel("2. AI 미달 집단의 식이 특성은 PCA로 비교한다",
-          p(group_note),
-          p("PC2의 식품 구성은 해당 연도의 loading과 함께 해석합니다. 집단 평균 차이는 비가중·미보정 기술통계이며, 총수분과 식이 변수는 식품 수분 정보를 공유합니다. 저섭취의 원인이나 분류 성능으로 해석하지 않습니다."),
+          p(strong("집단 차이: "),group_note),
+          p("해당 연도의 PC2 loading과 함께 읽으세요. 비가중·미보정 비교이며, 총수분과 식이 변수는 식품 수분 정보를 공유하므로 원인·분류 성능으로 해석하지 않습니다."),
           d2_details("식품 변수 수와 물 섭취량의 관계",p(diversity_note))),
         d2_panel("3. 보조 분석: 식이 정보의 예측력과 반복성을 함께 본다",
-          p("PCR의 평균 예측 대비 오차 개선율: ",pcr_results,". 연도별 결과가 일관되지 않습니다."),
-          p("이 결과는 전체 노인의 물 섭취량(컵)에 관한 것이며, AI 미달 집단을 예측한 결과가 아닙니다."),
-          p(i$c),d2_details("모델 비교 해석",p(baseline_note),p(conservative_note),
-            p("식이 모델과 성별·나이 기준선은 별도 모델입니다. 성별·나이에 식이 정보를 추가했을 때의 이점은 이 비교로 검증하지 않았습니다.")),
+          tags$ul(
+            tags$li(strong("PCR 개선율(평균 예측 대비): "),pcr_results,". 연도별로 일관되지 않습니다."),
+            tags$li(strong("선택의 안정성: "),i$c)),
+          p(class="help-block","전체 노인의 물 섭취량 예측 결과이며, AI 미달 여부에 대한 예측은 아닙니다."),
+          d2_details("모델 비교 해석",p(baseline_note),p(conservative_note),
+            p("식이 모델과 성별·나이 기준선은 별도 모델이므로 식이 정보의 추가 기여는 검증하지 않았습니다.")),
           d2_details("연도별로 반복되는 식품·식품군의 관련성",p(positive_note),p(beverage_note),p(stable_note)))
       )
     })
 
-    output$sample_note <- renderText(paste0("3개년 EDA 표본: ",d2_num(stats_all()$n),"명 · 연도별 고차원 분석 표본·변수 수는 정제 상세에서 확인할 수 있습니다."))
+    output$sample_note <- renderText(paste0("3개년 EDA 표본: ",d2_num(stats_all()$n),"명 · 연도별 표본·변수 수는 아래 정제 상세를 참고하세요."))
     output$water_note <- renderText({
       d <- available()$eda$stats |> filter(period==input$period)
       paste0("선택 기간의 하루 물 섭취량 중앙값은 ",d2_num(d$median_cup,1),"컵 (",d2_num(d$median_cup*200)," mL)입니다.")
@@ -381,7 +386,7 @@ data2Server <- function(id,cache) {
     output$group_heat <- renderPlotly({a<-ann(input$analysis_year);d<-a$group_load |> select(name,pc,loading) |> pivot_wider(names_from=pc,values_from=loading);z<-as.matrix(d[,c("PC1","PC2","PC3")]);labs<-paste0(a$group_var$pc," (",d2_pct(a$group_var$variance),")");plot_ly(x=labs,y=d$name,z=z,type="heatmap",zmid=0,colorscale="RdBu",zmin=-max(abs(z)),zmax=max(abs(z)),hovertemplate="%{y}<br>%{x}<br>loading=%{z:.3f}<extra></extra>") |> d2_layout("","",legend=FALSE,left=115)})
     output$pcr <- renderPlotly({d<-ann(input$analysis_year)$pcr_path;m<-d$m[which.min(d$mse)];plot_ly(d,x=~m,y=~mse,type="scatter",mode="lines+markers",line=list(color=D2_GREEN)) |> d2_layout("PC 개수","CV MSE (컵²)",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
     output$cv_table <- renderTable({ann(input$analysis_year)$cv |> transmute(모델=model,`CV MSE`=round(mse,3),`사용 변수/PC 수`=n_vars,`Null 대비 개선`=d2_pct(improve))},striped=TRUE,spacing="xs")
-    output$cv_note <- renderText({d<-ann(input$analysis_year)$cv |> filter(!model%in%c("Null","Demographics"));b<-d[which.min(d$mse),];paste0("식이 모델 중 최소 CV MSE: ",b$model," (평균 기준선 대비 ",d2_pct(b$improve),"). 작은 개선율은 제한적인 예측 정보를 뜻하며 개별 식품보다 식이패턴이 더 중요하다는 인과적 근거는 아닙니다.")})
+    output$cv_note <- renderText({d<-ann(input$analysis_year)$cv |> filter(!model%in%c("Null","Demographics"));b<-d[which.min(d$mse),];paste0("식이 모델 중 최소 CV MSE: ",b$model," · 평균 기준선 대비 개선율 ",d2_pct(b$improve),". 예측력 비교이며 식품·식이패턴의 인과적 중요도를 뜻하지 않습니다.")})
     food_sel <- reactive(ann(input$analysis_year)$selected |> filter(model==input$model,rule==input$rule) |> arrange(desc(abs(coef))))
     output$selection_note <- renderText({d<-ann(input$analysis_year)$selection_n |> filter(model==input$model);paste0(input$model," · λ.min: ",d$n[d$rule=="lambda.min"],"개 / λ.1se: ",d$n[d$rule=="lambda.1se"],"개. 선택한 기준의 비영 계수: ",nrow(food_sel()),"개.")})
     output$food_coef <- renderPlotly({d<-head(food_sel(),input$food_n);if(!nrow(d))return(d2_empty("선택된 식품 없음"));d<-arrange(d,coef);d$name<-make.unique(d$name);plot_ly(d,x=~coef,y=~factor(name,levels=name),type="bar",orientation="h",marker=list(color=ifelse(d$coef<0,D2_ORANGE,D2_GREEN))) |> d2_layout("회귀계수 (컵)","",legend=FALSE,left=150)})
