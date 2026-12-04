@@ -117,14 +117,14 @@ data2UI <- function(id) {
         d2_panel("1. PCR: PC 개수별 CV MSE",d2_plot(ns("pcr")),note="점선은 CV MSE가 가장 작은 PC 개수입니다. MSE가 작을수록 예측 오차가 작습니다."),
         d2_panel("2. 모델별 CV MSE 비교",d2_table(ns("cv_table")),textOutput(ns("cv_note")),
           note="Null: 평균 예측 · Demographics: 성별·나이 기준선. 식이 모델은 성별·나이를 포함하지 않아 식이 정보의 추가 기여는 평가할 수 없습니다. MSE 단위는 컵²이며, 같은 CV로 튜닝·비교한 탐색 결과입니다."),
-        d2_panel("3. 선택된 식품·음식",
-          d2_details("선택 기준·비교 모델 변경 (기본: LASSO, 최소 CV 오차)",
+        d2_panel("3. 모델이 남긴 식품·음식",
+          d2_details("모델·표시 개수 변경 (기본: LASSO)",
             d2_row(selectInput(ns("model"),"모델",choices=c("LASSO","Elastic net")),
-              radioButtons(ns("rule"),"λ 선택",choices=c("최소 CV 오차"="lambda.min","1-SE (보수적)"="lambda.1se"),inline=TRUE)),
-            sliderInput(ns("food_n"),"표시할 최대 식품 수",min=5,max=30,value=20,step=5)),
-          textOutput(ns("selection_note")),d2_plot(ns("food_coef"),"600px"),
-          d2_details("선택 식품의 코드·계수 보기",d2_table(ns("food_table"))),
-          note="계수 +/−는 물 섭취량과의 관련 방향이며, AI 미달 위험을 뜻하지 않습니다. 성별·나이 미보정, 단위는 log1p(섭취 g) 1단위당 컵입니다. 희귀·상관 식품의 선택은 불안정할 수 있습니다.")),
+              conditionalPanel("output.food_count > 0",ns=ns,
+                sliderInput(ns("food_n"),"표시할 최대 식품 수",min=5,max=30,value=20,step=5)))),
+          textOutput(ns("selection_note")),
+          p(class="help-block",textOutput(ns("one_se_note"),inline=TRUE)),
+          uiOutput(ns("food_result")))),
       tabPanel("4. 3개년 검증",value="validation",
         d2_why("보조 분석의 관련성은 다른 연도에도 반복되는가?","모델 개선율 → 선택 식품 → 식품군 순으로 일관성을 확인합니다. 연도별 독립 분석이며, 다른 연도에 모델을 적용하는 외부 검증은 아닙니다."),
         d2_panel("1. 연도별 모델 개선율",d2_plot(ns("stability_cv"),"380px"),
@@ -401,9 +401,33 @@ data2Server <- function(id,cache) {
     output$pcr <- renderPlotly({d<-ann(input$analysis_year)$pcr_path;m<-d$m[which.min(d$mse)];plot_ly(d,x=~m,y=~mse,type="scatter",mode="lines+markers",line=list(color=D2_GREEN)) |> d2_layout("PC 개수","CV MSE (컵²)",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
     output$cv_table <- renderTable({ann(input$analysis_year)$cv |> transmute(모델=model,`CV MSE`=round(mse,3),`사용 변수/PC 수`=n_vars,`Null 대비 개선`=d2_pct(improve))},striped=TRUE,spacing="xs")
     output$cv_note <- renderText({d<-ann(input$analysis_year)$cv |> filter(!model%in%c("Null","Demographics"));b<-d[which.min(d$mse),];paste0("식이 모델 중 최소 CV MSE: ",b$model," · 평균 기준선 대비 개선율 ",d2_pct(b$improve),". 예측력 비교이며 식품·식이패턴의 인과적 중요도를 뜻하지 않습니다.")})
-    food_sel <- reactive(ann(input$analysis_year)$selected |> filter(model==input$model,rule==input$rule) |> arrange(desc(abs(coef))))
-    output$selection_note <- renderText({d<-ann(input$analysis_year)$selection_n |> filter(model==input$model);paste0(input$model," · λ.min: ",d$n[d$rule=="lambda.min"],"개 / λ.1se: ",d$n[d$rule=="lambda.1se"],"개. 선택한 기준의 비영 계수: ",nrow(food_sel()),"개.")})
-    output$food_coef <- renderPlotly({d<-head(food_sel(),input$food_n);if(!nrow(d))return(d2_empty("선택된 식품 없음"));d<-arrange(d,coef);d$name<-make.unique(d$name);plot_ly(d,x=~coef,y=~factor(name,levels=name),type="bar",orientation="h",marker=list(color=ifelse(d$coef<0,D2_ORANGE,D2_GREEN))) |> d2_layout("회귀계수 (컵)","",legend=FALSE,left=150)})
+    food_sel <- reactive({
+      req(input$analysis_year,input$model)
+      ann(input$analysis_year)$selected |> filter(model==input$model,rule=="lambda.min") |> arrange(desc(abs(coef)))
+    })
+    output$food_count <- renderText(nrow(food_sel()))
+    outputOptions(output,"food_count",suspendWhenHidden=FALSE)
+    output$selection_note <- renderText(paste0(input$model," · 최소 CV 오차 기준 · 모델에 남은 식품: ",nrow(food_sel()),"개 (계수가 0이 아닌 식품)"))
+    output$one_se_note <- renderText({
+      d <- available()$selection_all |> filter(rule=="lambda.1se",model %in% c("LASSO","Elastic net"))
+      if(nrow(d)>0 && all(d$n==0))
+        paste0("더 보수적인 1-SE 기준에서는 ",n_distinct(d$year),"개 연도 모두 두 모델에서 남은 식품이 없었습니다.") else {
+          req(input$analysis_year,input$model)
+          current <- d |> filter(as.character(year)==input$analysis_year,model==input$model)
+          if(nrow(current)==1L) paste0("더 보수적인 1-SE 기준에서 이 연도·모델에 남은 식품: ",current$n,"개.")
+          else "이 연도·모델의 1-SE 결과가 없습니다."
+        }
+    })
+    output$food_result <- renderUI({
+      if(!nrow(food_sel())) return(tagList(
+        p(strong("이 모델에 남은 식품이 없습니다.")),
+        p(class="help-block","최소 CV 오차 기준에서도 모든 식품 계수가 0입니다. 식품과 물 섭취량이 무관하다는 뜻은 아닙니다.")))
+      tagList(
+        d2_plot(session$ns("food_coef"),"600px"),
+        d2_details("모델에 남은 식품의 코드·계수 보기",d2_table(session$ns("food_table"))),
+        p(class="help-block","계수 +/−는 물 섭취량과의 관련 방향이며, AI 미달 위험을 뜻하지 않습니다. 성별·나이 미보정, 단위는 log1p(섭취 g) 1단위당 컵입니다. 희귀·상관 식품의 선택은 불안정할 수 있습니다."))
+    })
+    output$food_coef <- renderPlotly({req(input$food_n);d<-head(food_sel(),input$food_n);req(nrow(d)>0);d<-arrange(d,coef);d$name<-make.unique(d$name);plot_ly(d,x=~coef,y=~factor(name,levels=name),type="bar",orientation="h",marker=list(color=ifelse(d$coef<0,D2_ORANGE,D2_GREEN))) |> d2_layout("회귀계수 (컵)","",legend=FALSE,left=150)})
     output$food_table <- renderTable({head(food_sel(),input$food_n) |> transmute(코드=var,식품=name,계수=round(coef,4),식품군=ifelse(is.na(fgrp),"—",fgrp))},striped=TRUE,spacing="xs")
     output$stability_cv <- renderPlotly({d<-available()$cv_all |> filter(model!="Null");plot_ly(d,x=~model,y=~improve,color=~factor(year),colors=c(D2_ORANGE,D2_BLUE,D2_GREEN),type="bar") |> d2_layout("","평균 대비 개선율",percent=TRUE,bottom=95) |> layout(barmode="group")})
     output$stable_table <- renderTable({available()$stability |> filter(n_years>=2) |> transmute(식품=name,선택연도=years,후보연도수=eligible_years,방향일치=ifelse(same_sign,"Yes","No"),평균계수=round(mean_coef,4))},striped=TRUE,spacing="xs")
