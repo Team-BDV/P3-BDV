@@ -152,12 +152,12 @@ data2UI <- function(id) {
 
 # Keep plot spacing and labels; use Plotly defaults for fonts and backgrounds.
 d2_layout <- function(p,x="",y="",percent=FALSE,legend=TRUE,left=65,bottom=65) {
-  p |> layout(showlegend=legend,
+  p |> layout(showlegend=legend,dragmode=FALSE,
     margin=list(l=left,r=22,t=12,b=bottom),
-    xaxis=list(title=x,automargin=TRUE),
-    yaxis=list(title=y,tickformat=if(percent) ".0%" else NULL,automargin=TRUE),
+    xaxis=list(title=x,automargin=TRUE,fixedrange=TRUE),
+    yaxis=list(title=y,tickformat=if(percent) ".0%" else NULL,automargin=TRUE,fixedrange=TRUE),
     legend=list(orientation="h",x=0,y=-.22)) |>
-    config(displaylogo=FALSE,modeBarButtonsToRemove=c("select2d","lasso2d"),responsive=TRUE)
+    config(displayModeBar=FALSE,scrollZoom=FALSE,doubleClick=FALSE,responsive=TRUE)
 }
 d2_empty <- function(message) { plot_ly() |> layout(xaxis=list(visible=FALSE),yaxis=list(visible=FALSE),annotations=list(list(text=message,x=.5,y=.5,xref="paper",yref="paper",showarrow=FALSE))) |> config(displayModeBar=FALSE) }
 d2_pct <- function(x) ifelse(is.finite(x),sprintf("%.1f%%",100*x),"—")
@@ -310,7 +310,7 @@ data2Server <- function(id,cache) {
       subplot(panels,nrows=1,shareY=TRUE,margin=.06) |>
         d2_layout("총수분 (mL/day)","성별 내 표본 비율",percent=TRUE,legend=FALSE,left=65,bottom=65) |>
         layout(xaxis=list(range=x_range),
-          xaxis2=list(title="총수분 (mL/day)",range=x_range,automargin=TRUE),
+          xaxis2=list(title="총수분 (mL/day)",range=x_range,automargin=TRUE,fixedrange=TRUE),
           yaxis=list(range=y_range,tickformat=".0%"),bargap=0,
           margin=list(t=65),
           annotations=c(
