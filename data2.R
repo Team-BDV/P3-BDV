@@ -107,11 +107,10 @@ data2UI <- function(id) {
           d2_plot(ns("pc_groups"),"360px"),textOutput(ns("pc_group_note")),
           note="Score는 해당 연도 전체 표본의 표준편차(SD) 단위이며, 0은 전체 평균입니다. 집단 평균은 비가중·성별·나이 미보정이며 유의성 검정은 하지 않았습니다. 연도 간 직접 비교는 불가합니다."),
         p(class="help-block",strong("해석 주의: "),"총수분과 식이 변수는 식품 수분 정보를 공유합니다. Score 차이는 집단의 기술적 특성이며, 원인이나 분류 성능을 뜻하지 않습니다."),
-        d2_details("보조 탐색 · PC score와 물 섭취량",
-          d2_plot(ns("score"),"420px"),
-          p(class="help-block","원 크기는 셀 인원, 색은 평균 물 섭취량입니다. 개별 점 대신 5명 이상인 집계 셀을 표시합니다."),
+        d2_details("보조 확인 · 식이패턴과 물 섭취량의 상관",
+          uiOutput(ns("cor_note")),
           d2_table(ns("cor_table")),textOutput(ns("item_cor")),
-          p(class="help-block","비영 식품 변수 수는 재료·음식을 함께 세므로 실제 반찬 가짓수와 같지 않습니다. 상관만으로 특정 식사 방식이나 인과관계를 단정하지 않습니다."))),
+          p(class="help-block","Pearson r은 −1~1이며, 0에 가까울수록 선형 관련성이 작습니다. 섭취 식품 변수 수는 섭취량이 0보다 큰 재료·음식 변수 수로, 실제 반찬 가짓수와 다릅니다. 상관은 인과관계를 뜻하지 않습니다."))),
       tabPanel("3. 보조 회귀",value="models",
         d2_why("식이 정보만으로 물 섭취량을 설명하는 데 한계가 있는가?","전체 노인의 물 섭취량(컵)을 대상으로 PCR·정규화 회귀의 CV 오차와 선택 식품을 비교합니다."),
         p(class="help-block",strong("분석 범위: "),"물 섭취량 예측을 위한 보조 분석입니다. AI 미달 집단의 특성이나 분류 정확도를 평가하지 않습니다."),
@@ -274,9 +273,25 @@ data2Server <- function(id,cache) {
       d <- available()$eda$stats |> filter(period==input$period)
       paste0("선택 기간의 하루 물 섭취량 중앙값은 ",d2_num(d$median_cup,1),"컵 (",d2_num(d$median_cup*200)," mL)입니다.")
     })
+    cor_data <- reactive({
+      req(input$analysis_year)
+      ann(input$analysis_year)$cor |>
+        filter(pc %in% paste0("PC",1:3)) |>
+        arrange(match(pc,paste0("PC",1:3)))
+    })
+    output$cor_note <- renderUI({
+      d <- cor_data() |> filter(is.finite(water))
+      if(!nrow(d)) return(p("상관계수를 계산할 수 있는 자료가 없습니다."))
+      strongest <- d[which.max(abs(d$water)),]
+      takeaway <- if(max(abs(d$water))<.2)
+        "표시한 PC와 물 섭취량의 선형 관련성은 작습니다." else
+        "표시한 PC 중 물 섭취량과 가장 큰 상관을 보이는 축을 확인하세요."
+      p(strong(takeaway)," ",input$analysis_year,"년 절댓값이 가장 큰 상관: ",
+        strongest$pc,"의 r = ",sprintf("%.3f",strongest$water),".")
+    })
     output$cor_table <- renderTable({
-      head(ann(input$analysis_year)$cor,3) |>
-        transmute(주성분=pc,`물 섭취량과의 r`=round(water,3),`비영 식품 변수 수와의 r`=round(items,3))
+      cor_data() |>
+        transmute(주성분=pc,`물 섭취량과의 r`=round(water,3),`섭취 식품 변수 수와의 r`=round(items,3))
     },striped=TRUE,spacing="s",digits=3)
     output$stability_note <- renderText({
       d <- available()$stability |> count(n_years,name="n") |> complete(n_years=1:3,fill=list(n=0))
@@ -381,8 +396,7 @@ data2Server <- function(id,cache) {
       req(input$pc)
       d2_pc_group_text(pc_group_data(),input$pc,input$analysis_year)
     })
-    output$score <- renderPlotly({d<-ann(input$analysis_year)$score_bins; if(!nrow(d)) return(d2_empty("표시 기준을 충족한 셀 없음"));d$value<-d$mean_water;plot_ly(d,x=~x,y=~y,type="scatter",mode="markers",size=~n,sizes=c(5,25),color=~value,colors="Blues",text=~paste0("표본: ",n,"<br>평균 물: ",round(mean_water,2),"컵<br>평균 비영 변수 수: ",round(mean_items,1)),hoverinfo="text",marker=list(opacity=.8)) |> colorbar(title="평균 물 (컵)") |> d2_layout("PC1","PC2",legend=FALSE)})
-    output$item_cor <- renderText(paste0("비영 변수 수와 물의 Pearson r = ",round(ann(input$analysis_year)$item_water_cor,3)))
+    output$item_cor <- renderText(paste0("섭취 식품 변수 수와 물 섭취량의 상관: r = ",sprintf("%.3f",ann(input$analysis_year)$item_water_cor),"."))
     output$group_heat <- renderPlotly({a<-ann(input$analysis_year);d<-a$group_load |> select(name,pc,loading) |> pivot_wider(names_from=pc,values_from=loading);z<-as.matrix(d[,c("PC1","PC2","PC3")]);labs<-paste0(a$group_var$pc," (",d2_pct(a$group_var$variance),")");plot_ly(x=labs,y=d$name,z=z,type="heatmap",zmid=0,colorscale="RdBu",zmin=-max(abs(z)),zmax=max(abs(z)),hovertemplate="%{y}<br>%{x}<br>loading=%{z:.3f}<extra></extra>") |> d2_layout("","",legend=FALSE,left=115)})
     output$pcr <- renderPlotly({d<-ann(input$analysis_year)$pcr_path;m<-d$m[which.min(d$mse)];plot_ly(d,x=~m,y=~mse,type="scatter",mode="lines+markers",line=list(color=D2_GREEN)) |> d2_layout("PC 개수","CV MSE (컵²)",legend=FALSE) |> layout(shapes=list(list(type="line",x0=m,x1=m,y0=0,y1=1,yref="paper",line=list(color=D2_ORANGE,dash="dash"))))})
     output$cv_table <- renderTable({ann(input$analysis_year)$cv |> transmute(모델=model,`CV MSE`=round(mse,3),`사용 변수/PC 수`=n_vars,`Null 대비 개선`=d2_pct(improve))},striped=TRUE,spacing="xs")
